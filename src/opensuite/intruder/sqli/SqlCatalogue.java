@@ -6,13 +6,19 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The bundled databases, read once from the files beside this class, and the payload lists made from them.
@@ -50,9 +56,19 @@ public final class SqlCatalogue {
 
     private static final String GENERIC = "generic";
 
-    private final List<Dbms> databases;
+    /** A user's file that could not be used, and why. */
+    public record Problem(String file, String reason) { }
 
-    private SqlCatalogue(List<Dbms> databases) { this.databases = List.copyOf(databases); }
+    /** The largest file of the user's that is read. */
+    public static final int MAX_FILE_BYTES = 1 << 20;
+
+    private final List<Dbms> databases;
+    private final List<Problem> problems;
+
+    private SqlCatalogue(List<Dbms> databases, List<Problem> problems) {
+        this.databases = List.copyOf(databases);
+        this.problems = List.copyOf(problems);
+    }
 
     private static final class Holder {
         static final SqlCatalogue STANDARD = load();
@@ -61,13 +77,52 @@ public final class SqlCatalogue {
     /** The bundled catalogue. */
     public static SqlCatalogue standard() { return Holder.STANDARD; }
 
+    /**
+     * The bundled catalogue with the user's files from {@code userDir} on top: a file named like a bundled
+     * database replaces it, any other adds one. A file that cannot be used is a {@link Problem}, and the rest still load.
+     */
+    public static SqlCatalogue load(Path userDir) {
+        if (userDir == null || !Files.isDirectory(userDir)) return standard();
+        Map<String, Dbms> byId = new LinkedHashMap<>();
+        for (Dbms d : standard().databases()) byId.put(d.id(), d);
+        List<Problem> problems = new ArrayList<>();
+        List<Path> files;
+        try (Stream<Path> list = Files.list(userDir)) {
+            files = list.filter(f -> Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS))
+                    .filter(f -> f.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".txt"))
+                    .filter(f -> !IGNORED.contains(f.getFileName().toString().toLowerCase(Locale.ROOT)))
+                    .sorted().toList();
+        } catch (IOException e) {
+            return new SqlCatalogue(standard().databases(), List.of(new Problem(userDir.toString(), "the folder cannot be read: " + e.getMessage())));
+        }
+        for (Path f : files) {
+            String name = f.getFileName().toString();
+            try {
+                if (Files.size(f) > MAX_FILE_BYTES) throw new IllegalArgumentException("the file is larger than " + (MAX_FILE_BYTES >> 20) + " MB");
+                String id = name.substring(0, name.length() - ".txt".length());
+                byId.put(id, ProbeFile.parse(id, Files.readAllLines(f, StandardCharsets.UTF_8)));
+            } catch (IllegalArgumentException e) {
+                problems.add(new Problem(name, e.getMessage()));
+            } catch (IOException e) {
+                problems.add(new Problem(name, "the file cannot be read as text"));
+            }
+        }
+        return new SqlCatalogue(new ArrayList<>(byId.values()), problems);
+    }
+
+    /** Files in the user's folder that are not lists. */
+    private static final Set<String> IGNORED = Set.of("readme.txt", "index.txt");
+
+    /** The user's files that could not be used; empty for the bundled catalogue. */
+    public List<Problem> problems() { return problems; }
+
     private static SqlCatalogue load() {
         List<Dbms> all = new ArrayList<>();
         for (String raw : lines("index.txt")) {
             String id = raw.strip();
             if (!id.isEmpty()) all.add(ProbeFile.parse(id, lines(id + ".txt")));
         }
-        return new SqlCatalogue(all);
+        return new SqlCatalogue(all, List.of());
     }
 
     private static List<String> lines(String resource) {

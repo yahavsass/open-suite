@@ -20,10 +20,13 @@ final class ListChoices {
 
     /**
      * One row of the chooser. {@code items} gives the first n payloads of the list; a row that adds nothing
-     * (the first, a header) has none. {@code warns} asks the panel to show the detection note.
+     * (the first, a header, a note) has none. {@code warns} asks the panel to show the detection note, and
+     * {@code run}, when there is one, is what choosing the row does.
      */
-    record Choice(String name, IntFunction<String[]> items, boolean warns) {
-        static Choice row(String name) { return new Choice(name, null, false); }
+    record Choice(String name, IntFunction<String[]> items, boolean warns, Runnable run) {
+        Choice(String name, IntFunction<String[]> items, boolean warns) { this(name, items, warns, null); }
+
+        static Choice row(String name) { return new Choice(name, null, false, null); }
 
         boolean adds() { return items != null; }
     }
@@ -67,9 +70,10 @@ final class ListChoices {
 
     /**
      * The rows: the first row, then the built-in lists or the text files of {@code customDir} when there is one,
-     * then the header and the SQL injection lists of {@code sql}.
+     * then the header, the SQL injection lists of {@code sql}, a note for each of the user's files that did not
+     * load, and a row that runs {@code editLists} to open the folder of the user's own lists.
      */
-    static List<Choice> offered(File customDir, SqlCatalogue sql) {
+    static List<Choice> offered(File customDir, SqlCatalogue sql, Runnable editLists) {
         List<Choice> out = new ArrayList<>();
         out.add(Choice.row(FIRST_ROW));
         if (customDir != null && customDir.isDirectory()) {
@@ -88,6 +92,9 @@ final class ListChoices {
         out.add(Choice.row(SQL_HEADER));
         for (SqlCatalogue.NamedList l : sql.lists())
             out.add(new Choice(l.name(), n -> l.items(n).toArray(new String[0]), true));
+        for (SqlCatalogue.Problem p : sql.problems())
+            out.add(Choice.row("Not loaded: " + p.file() + " (" + p.reason() + ")"));
+        out.add(new Choice("My SQL injection files...", null, false, editLists));
         return out;
     }
 

@@ -59,7 +59,9 @@ class SimpleListGenerator extends AbstractGenerator {
         fromList.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
             @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
                 offered.clear();
-                offered.addAll(ListChoices.offered(customLists.get(), opensuite.intruder.sqli.SqlCatalogue.standard()));
+                offered.addAll(ListChoices.offered(customLists.get(),
+                        opensuite.intruder.sqli.SqlCatalogue.load(opensuite.intruder.sqli.UserFolder.path()),
+                        SimpleListGenerator.this::openUserFolder));
                 DefaultComboBoxModel<String> m = new DefaultComboBoxModel<>();
                 for (ListChoices.Choice c : offered) m.addElement(c.name());
                 fromList.setModel(m);
@@ -70,6 +72,7 @@ class SimpleListGenerator extends AbstractGenerator {
         fromList.addActionListener(e -> {
             int i = fromList.getSelectedIndex();
             if (i <= 0) return;
+            if (i < offered.size() && offered.get(i).run() != null) offered.get(i).run().run();
             if (i < offered.size() && offered.get(i).adds()) {
                 try { choose(offered.get(i), ListChoices.LIMITS[Math.max(0, limitBox.getSelectedIndex())]); }
                 catch (java.io.UncheckedIOException ex) {
@@ -119,6 +122,21 @@ class SimpleListGenerator extends AbstractGenerator {
 
     /** The directory of custom payload lists, or null for the built-in ones; set by the Intruder tool. */
     static volatile java.util.function.Supplier<java.io.File> customLists = () -> null;
+
+    /** Open the folder of the user's own SQL injection lists, making it, with its README, if it is not there. */
+    private void openUserFolder() {
+        java.nio.file.Path dir = opensuite.intruder.sqli.UserFolder.path();
+        try {
+            opensuite.intruder.sqli.UserFolder.prepare(dir);
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                Desktop.getDesktop().open(dir.toFile());
+                return;
+            }
+        } catch (java.io.IOException | RuntimeException ex) {
+            // fall through to saying where the folder is
+        }
+        JOptionPane.showMessageDialog(panel, "Your own SQL injection lists go in this folder:\n" + dir, "My SQL injection files", JOptionPane.INFORMATION_MESSAGE);
+    }
 
     /** Add the first {@code limit} payloads of a chosen list (the most likely first, for a SQL injection list), leaving out what the table has already. */
     void choose(ListChoices.Choice c, int limit) {

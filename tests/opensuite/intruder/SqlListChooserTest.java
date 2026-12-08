@@ -12,7 +12,7 @@ import java.util.List;
 public final class SqlListChooserTest {
 
     private static List<ListChoices.Choice> choices(java.io.File customDir) {
-        return ListChoices.offered(customDir, SqlCatalogue.standard());
+        return ListChoices.offered(customDir, SqlCatalogue.standard(), () -> { });
     }
 
     private static List<String> names(List<ListChoices.Choice> cs) {
@@ -33,7 +33,7 @@ public final class SqlListChooserTest {
             Expect.isTrue(n.contains("HTTP methods"), "a built-in list");
             int header = n.indexOf(ListChoices.SQL_HEADER);
             Expect.isTrue(header > n.indexOf("User agents"), "the header follows the built-in lists");
-            Expect.equal(n.size() - header - 1, 7, "seven SQL injection lists follow");
+            Expect.equal(n.size() - header - 1, 8, "seven SQL injection lists and the row that opens the folder follow");
             Expect.isTrue(n.get(header + 1).startsWith("SQL injection for any database"), "the first of them: " + n.get(header + 1));
             Expect.isTrue(!cs.get(0).adds(), "the first row adds nothing");
             Expect.isTrue(!cs.get(header).adds() && !cs.get(header).warns(), "the header adds nothing");
@@ -52,7 +52,25 @@ public final class SqlListChooserTest {
                 Expect.isTrue(n.contains(ListChoices.SQL_HEADER), "the header");
                 Expect.isTrue(!n.contains("HTTP methods"), "the built-ins give way to the folder, as before");
                 Expect.equal(named(cs, "mine").items().apply(Integer.MAX_VALUE).length, 2, "the file's lines");
-                Expect.equal(n.size(), 2 + 1 + 7, "first row, one file, header, seven lists");
+                Expect.equal(n.size(), 2 + 1 + 7 + 1, "first row, one file, header, seven lists, the folder row");
+            } catch (java.io.IOException e) { throw new RuntimeException(e); }
+        });
+
+        Harness.test("the last row opens the user's folder, and a file that did not load is listed, naming why, above it", () -> {
+            try {
+                File dir = Files.createTempDirectory("opensuite-sqli-chooser").toFile();
+                dir.deleteOnExit();
+                File bad = new File(dir, "broken.txt");
+                Files.writeString(bad.toPath(), "nothing useful\n");
+                bad.deleteOnExit();
+                boolean[] opened = new boolean[1];
+                List<ListChoices.Choice> cs = ListChoices.offered(null, SqlCatalogue.load(dir.toPath()), () -> opened[0] = true);
+                ListChoices.Choice last = cs.get(cs.size() - 1);
+                Expect.isTrue(last.name().contains("My SQL injection files") && last.run() != null && !last.adds(), "the folder row: " + last.name());
+                last.run().run();
+                Expect.isTrue(opened[0], "choosing it runs the action");
+                ListChoices.Choice problem = cs.get(cs.size() - 2);
+                Expect.isTrue(problem.name().startsWith("Not loaded: broken.txt") && !problem.adds() && problem.run() == null, "the problem row: " + problem.name());
             } catch (java.io.IOException e) { throw new RuntimeException(e); }
         });
 
