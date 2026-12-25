@@ -332,6 +332,7 @@ public final class RunTests {
         new opensuite.ui.EditorSearchTest().run();
         new opensuite.ui.UntrustedTest().run();
         new opensuite.engine.PollutionTest().run();
+        new opensuite.engine.InterestingInputTest().run();
         new opensuite.core.UntrustedPeerTest().run();
         new opensuite.websocket.WebSocketsHistoryTest().run();
         new opensuite.target.IssueDefinitionsTest().run();

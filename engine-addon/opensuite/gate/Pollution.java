@@ -35,6 +35,19 @@ public final class Pollution {
             return other != null && status == other.status && type.equals(other.type) && structure.equals(other.structure);
         }
 
+        /**
+         * Whether two responses are of one kind, leaving their size out: the same status, content and keys or tags. A page
+         * that gives a probe back a character longer in one answer than the other is of one kind in both.
+         */
+        public boolean sameKindAs(Shape other) {
+            return other != null && status == other.status && type.equals(other.type) && withoutSize(structure).equals(withoutSize(other.structure));
+        }
+
+        private static String withoutSize(String structure) {
+            int at = structure.lastIndexOf(" size ");
+            return at < 0 ? structure : structure.substring(0, at);
+        }
+
         @Override public String toString() { return status + " " + type + " " + structure; }
     }
 

@@ -2,7 +2,7 @@
     <name>Open Suite gate</name>
     <version>@VERSION@</version>
     <status>release</status>
-    <description>Holds scanner requests while a scan's session is being restored or the scan is paused, applies the scan's session, reports which rules an audit has run on which addresses, takes in copies of Open Suite's proxy traffic for the passive checks, and adds an audit check for server-side parameter pollution.</description>
+    <description>Holds scanner requests while a scan's session is being restored or the scan is paused, applies the scan's session, reports which rules an audit has run on which addresses, takes in copies of Open Suite's proxy traffic for the passive checks, adds an audit check for server-side parameter pollution, and one for interesting input handling.</description>
     <author>Open Suite</author>
     <url>https://github.com/open-web-security/open-suite</url>
     <changes></changes>
@@ -11,6 +11,7 @@
     </extensions>
     <ascanrules>
         <ascanrule>opensuite.gate.PollutionScanRule</ascanrule>
+        <ascanrule>opensuite.gate.InterestingInputScanRule</ascanrule>
     </ascanrules>
     <not-before-version>2.17.0</not-before-version>
 </zapaddon>
